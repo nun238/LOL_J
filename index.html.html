@@ -1,0 +1,675 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-select=none">
+  <title>LoL 魂のチャンピオン診断</title>
+  <style>
+    /* ＝＝＝ 全体・ベースUI ＝＝＝ */
+    body {
+      font-family: "Helvetica Neue", Arial, "Hiragino Kaku Gothic ProN", "Hiragino Sans", Meiryo, sans-serif;
+      background-color: #0f1923; 
+      color: #f9f9f9;
+      text-align: center;
+      margin: 0;
+      padding: 20px;
+    }
+    #app {
+      max-width: 600px;
+      margin: 0 auto;
+      background: #1e2328;
+      padding: 30px 20px;
+      border-radius: 8px;
+      box-shadow: 0 4px 15px rgba(0,0,0,0.7);
+      border: 1px solid #c8aa6e;
+      position: relative;
+    }
+    h1, h2, h3 { color: #c8aa6e; margin-top: 0; }
+    .hidden { display: none !important; }
+
+    /* ボタン共通 */
+    .action-btn {
+      background-color: #005a82;
+      color: white;
+      border: 1px solid #005a82;
+      padding: 15px 30px;
+      font-size: 1.2em;
+      border-radius: 4px;
+      cursor: pointer;
+      margin-top: 20px;
+      transition: all 0.2s;
+      font-weight: bold;
+      width: 100%;
+      max-width: 300px;
+    }
+    .action-btn:hover { background-color: #0077b5; border-color: #0077b5; }
+    .action-btn:active { transform: scale(0.98); }
+    .btn-gold { background-color: #c8aa6e; color: #0a1428; border-color: #c8aa6e; }
+    .btn-gold:hover { background-color: #f0e6d2; border-color: #f0e6d2; }
+    .btn-gray { background-color: #3c3c41; color: #f9f9f9; border-color: #3c3c41; }
+    .btn-gray:hover { background-color: #55555c; border-color: #55555c; }
+
+    /* ＝＝＝ 質問画面 UI ＝＝＝ */
+    #progress-container {
+      width: 100%; height: 8px; background-color: #0a1428;
+      border-radius: 4px; margin-bottom: 25px; overflow: hidden;
+      border: 1px solid #555;
+    }
+    #progress-bar {
+      width: 0%; height: 100%; background-color: #c8aa6e;
+      transition: width 0.3s ease-out; box-shadow: 0 0 10px #c8aa6e;
+    }
+    .question-block {
+      margin-bottom: 30px; text-align: left; background: #2b3137;
+      padding: 20px; border-radius: 6px; box-shadow: 0 2px 5px rgba(0,0,0,0.5);
+    }
+    .question-text {
+      font-size: 1.1em; margin-bottom: 15px; font-weight: bold; color: #c8aa6e; line-height: 1.4;
+    }
+    .choice-btn {
+      display: block; width: 100%; padding: 15px; margin-bottom: 10px;
+      background-color: #0a1428; color: #f0e6d2; border: 1px solid #c8aa6e;
+      border-radius: 4px; cursor: pointer; font-size: 1em;
+      transition: transform 0.2s cubic-bezier(0.175, 0.885, 0.32, 1.275), opacity 0.2s, background-color 0.2s; 
+      touch-action: manipulation; text-align: left;
+    }
+    .choice-btn.selected {
+      background-color: #c8aa6e; color: #0a1428; transform: scale(1.03);
+      opacity: 1; border: 2px solid #f0e6d2; font-weight: bold;
+    }
+    .choice-btn.dimmed {
+      transform: scale(0.95); opacity: 0.4; background-color: #0a1428; border: 1px solid #555;
+    }
+    #quiz-buttons {
+      display: flex; gap: 15px; justify-content: center;
+    }
+
+    /* ＝＝＝ ミニゲーム UI (液体) ＝＝＝ */
+    #timer-display {
+      font-size: 3em; font-weight: bold; color: #f1c40f; margin-bottom: 10px;
+      font-family: monospace; text-shadow: 0 0 15px rgba(241, 196, 15, 0.5);
+    }
+    .timer-danger { color: #e74c3c !important; animation: pulse 0.5s infinite; text-shadow: 0 0 15px rgba(231, 76, 60, 0.8); }
+    @keyframes pulse { 0% { transform: scale(1); } 50% { transform: scale(1.05); } 100% { transform: scale(1); } }
+    
+    #glass {
+      width: 140px; height: 280px; margin: 30px auto;
+      border: 4px solid #f0e6d2; border-top: none;
+      border-bottom-left-radius: 15px; border-bottom-right-radius: 15px;
+      position: relative; background-color: rgba(255, 255, 255, 0.05);
+      box-shadow: inset 0 -10px 20px rgba(0,0,0,0.5);
+    }
+    #target-line {
+      position: absolute; top: 10%; left: -10px; right: -10px;
+      height: 3px; background-color: #e74c3c; z-index: 10;
+      box-shadow: 0 0 8px #e74c3c;
+    }
+    #target-line::after {
+      content: "100%"; position: absolute; right: -50px; top: -8px;
+      color: #e74c3c; font-size: 16px; font-weight: bold;
+    }
+    #liquid {
+      position: absolute; bottom: 0; left: 0; width: 100%; height: 0%;
+      background: linear-gradient(180deg, #2ecc71, #27ae60);
+      border-bottom-left-radius: 10px; border-bottom-right-radius: 10px;
+      transition: background-color 0.1s; box-shadow: inset 0 5px 10px rgba(255,255,255,0.2);
+    }
+    #overflow-text {
+      position: absolute; top: -40px; left: 50%; transform: translateX(-50%);
+      color: #e74c3c; font-weight: bold; font-size: 1.8em; opacity: 0;
+      transition: opacity 0.2s; white-space: nowrap; text-shadow: 0 0 10px #000;
+    }
+    #pour-btn {
+      background-color: #27ae60; color: white; width: 80%; padding: 25px;
+      font-size: 1.5em; border-radius: 50px; border: none; font-weight: bold;
+      box-shadow: 0 6px 20px rgba(39, 174, 96, 0.4); opacity: 0.5; pointer-events: none;
+      margin: 0 auto; display: block; touch-action: manipulation; cursor: pointer;
+    }
+    #pour-btn.active { opacity: 1; pointer-events: auto; }
+    #pour-btn:active { transform: scale(0.95); box-shadow: 0 2px 10px rgba(39, 174, 96, 0.4); }
+
+    /* ＝＝＝ 結果画面 UI ＝＝＝ */
+    #result-image-container {
+      margin: 20px auto; width: 160px; height: 160px;
+      border: 4px solid #c8aa6e; border-radius: 50%; overflow: hidden;
+      box-shadow: 0 0 25px rgba(200, 170, 110, 0.5);
+    }
+    #result-champ-img { width: 100%; height: 100%; object-fit: cover; }
+    #result-champ-name { font-size: 2.5em; color: #c8aa6e; margin: 10px 0; font-weight: bold; letter-spacing: 2px; }
+    #result-title { font-size: 1.2em; color: #f1c40f; margin-bottom: 15px; }
+    #result-description { color: #f0e6d2; font-style: italic; margin: 0 20px 25px 20px; line-height: 1.6; font-size: 1.1em; }
+    #result-stats { text-align: left; background: #0a1428; padding: 25px; border-radius: 8px; border: 1px solid #c8aa6e; margin-bottom: 30px; }
+  </style>
+</head>
+<body>
+
+  <div id="app">
+    
+    <div id="start-screen">
+      <img src="https://ddragon.leagueoflegends.com/cdn/14.21.1/img/profileicon/29.png" alt="logo" style="width:100px; border-radius:50%; margin-bottom:20px; border:2px solid #c8aa6e;">
+      <h1 style="font-size: 2em; margin-bottom: 10px;">魂のチャンピオン診断</h1>
+      <p style="color: #a09b8c; line-height: 1.8; margin-bottom: 40px; font-size: 1.1em;">
+        全24問の心理テストと、<br>
+        極限のプレッシャー下で行われる「リミットテスト」で<br>
+        あなたのプレイスタイルを丸裸にし、<br>運命のチャンピオンを導き出します。
+      </p>
+      <button class="action-btn btn-gold" onclick="startQuiz()">診断を開始する</button>
+    </div>
+
+    <div id="quiz-screen" class="hidden">
+      <div id="progress-container"><div id="progress-bar"></div></div>
+      <div id="question-container"></div>
+      
+      <div id="quiz-buttons">
+        <button id="prev-btn" class="action-btn btn-gray" onclick="goToPrevPage()">前のページへ</button>
+        <button id="next-btn" class="action-btn" onclick="goToNextPage()">次のページへ</button>
+      </div>
+    </div>
+
+    <div id="minigame-screen" class="hidden">
+      <h2 style="font-size: 1.8em;">最終試練：リミットテスト</h2>
+      <p style="color:#a09b8c; line-height: 1.6; margin-bottom: 20px;">
+        制限時間は<strong style="color:#e74c3c; font-size:1.2em;">4秒</strong>。<br>
+        <span style="color:#f1c40f; font-weight:bold; font-size: 1.1em;">「注ぐ」ボタンを長押しして、赤いライン(100%)ギリギリを狙え！</span>
+      </p>
+      
+      <div id="timer-display">4.00</div>
+      <div id="glass">
+        <div id="target-line"></div>
+        <div id="liquid"></div>
+        <div id="overflow-text">💥 OVERFLOW!</div>
+      </div>
+      <div style="font-size: 1.4em; margin-bottom: 25px; color: #f0e6d2;">
+        現在: <span id="current-percent" style="font-weight:bold; color:#c8aa6e;">0</span>%
+      </div>
+
+      <button id="start-minigame-btn" class="action-btn btn-gold" onclick="runMinigame()">テストを開始する</button>
+      <button id="pour-btn" class="hidden">🧪 注ぐ（長押し）</button>
+    </div>
+
+    <div id="result-screen" class="hidden">
+      <h2 style="font-size: 1.4em; color: #a09b8c;">あなたの魂のチャンピオンは…</h2>
+      <div id="result-image-container"><img id="result-champ-img" src="" alt="champion"></div>
+      <div id="result-title">称号</div>
+      <div id="result-champ-name">チャンピオン名</div>
+      <p id="result-description">説明文</p>
+      <p id="result-role" style="color: #a09b8c; margin-bottom: 25px; font-size: 1.1em; font-weight:bold;"></p>
+      
+      <h3 style="font-size: 1.2em; text-align: left; margin-bottom: 10px;">📊 プレイスタイル分析</h3>
+      <div id="result-stats"></div>
+      
+      <button class="action-btn btn-gold" onclick="location.reload()">もう一度診断する</button>
+    </div>
+
+  </div>
+
+  <script>
+    /* ＝＝＝ データ定義 ＝＝＝ */
+    // 24問完全版 (valEgo, valChaos, valLate, valEngage)
+    const questions = [
+      { id: 1, text: "Q1. 朝、目覚まし時計が鳴りました。あなたの行動は？", choices: [{ text: "すぐに起きて活動開始", stats: { valEgo: 0, valChaos: -2, valLate: -2, valEngage: 1 } }, { text: "ギリギリまでスヌーズで粘る", stats: { valEgo: 1, valChaos: 2, valLate: 2, valEngage: -1 } }] },
+      { id: 2, text: "Q2. チームで作業をすることに。あなたがやりたいポジションは？", choices: [{ text: "みんなを引っ張るリーダー", stats: { valEgo: 3, valChaos: 0, valLate: -1, valEngage: 2 } }, { text: "計画を立てる参謀役", stats: { valEgo: 0, valChaos: -3, valLate: 2, valEngage: -1 } }, { text: "縁の下の力持ち", stats: { valEgo: -3, valChaos: 0, valLate: 1, valEngage: -2 } }] },
+      { id: 3, text: "Q3. スーパーのレジ待ち。前の人が小銭をぶちまけました。", choices: [{ text: "一緒に拾ってあげる", stats: { valEgo: -3, valChaos: 0, valLate: 0, valEngage: -1 } }, { text: "黙って拾い終わるのを待つ", stats: { valEgo: 0, valChaos: -2, valLate: 2, valEngage: -2 } }, { text: "舌打ちして別のレジへ行く", stats: { valEgo: 2, valChaos: 2, valLate: -1, valEngage: 1 } }] },
+      { id: 4, text: "Q4. 新しいゲームを買いました。説明書は…", choices: [{ text: "最初から最後までしっかり読む", stats: { valEgo: 0, valChaos: -3, valLate: 2, valEngage: -2 } }, { text: "読みながら進める", stats: { valEgo: 1, valChaos: 0, valLate: 0, valEngage: 0 } }, { text: "読まずに感覚でプレイする", stats: { valEgo: 1, valChaos: 3, valLate: -2, valEngage: 2 } }] },
+      { id: 5, text: "Q5. 友達が30分遅刻してきた時の第一声は？", choices: [{ text: "「大丈夫？何かあった？」", stats: { valEgo: -3, valChaos: 0, valLate: 1, valEngage: -1 } }, { text: "「遅い！何してたの！」", stats: { valEgo: 2, valChaos: 2, valLate: -1, valEngage: 2 } }, { text: "「じゃあ、リスケしようか」", stats: { valEgo: 0, valChaos: -2, valLate: 2, valEngage: -2 } }] },
+      { id: 6, text: "Q6. 目の前に「絶対に押すな」と書かれたボタンがあります。", choices: [{ text: "絶対に押さない", stats: { valEgo: 0, valChaos: -3, valLate: 2, valEngage: -2 } }, { text: "誰かに押させて様子を見る", stats: { valEgo: 1, valChaos: 1, valLate: 1, valEngage: -1 } }, { text: "迷わず連打する", stats: { valEgo: 2, valChaos: 3, valLate: -2, valEngage: 3 } }] },
+      { id: 7, text: "Q7. 不思議な力を持つ「魔法の種」をもらいました。", choices: [{ text: "1日で育って10万円になる種", stats: { valEgo: 1, valChaos: 2, valLate: -3, valEngage: 1 } }, { text: "10年後に10億円になる種", stats: { valEgo: 0, valChaos: -2, valLate: 3, valEngage: -1 } }] },
+      { id: 8, text: "Q8. 好きな映画のジャンルは？", choices: [{ text: "ミステリー", stats: { valEgo: 0, valChaos: -3, valLate: 2, valEngage: -1 } }, { text: "アクション", stats: { valEgo: 1, valChaos: 2, valLate: -1, valEngage: 3 } }, { text: "ヒューマンドラマ", stats: { valEgo: -3, valChaos: 0, valLate: 1, valEngage: -2 } }] },
+      { id: 9, text: "Q9. 明日は大事な試験。今の心境は？", choices: [{ text: "不安で眠れない", stats: { valEgo: -2, valChaos: -1, valLate: 1, valEngage: -2 } }, { text: "なんとかなるっしょ！", stats: { valEgo: 1, valChaos: 3, valLate: -1, valEngage: 2 } }, { text: "準備は完璧", stats: { valEgo: 2, valChaos: -2, valLate: -2, valEngage: 1 } }] },
+      { id: 10, text: "Q10. RPGでボス戦に挑む時、あなたのスタイルは？", choices: [{ text: "レベルを限界まで上げる", stats: { valEgo: 0, valChaos: -3, valLate: 3, valEngage: -1 } }, { text: "低レベルでスリルを楽しむ", stats: { valEgo: 2, valChaos: 3, valLate: -2, valEngage: 3 } }, { text: "回復重視の持久戦", stats: { valEgo: -2, valChaos: -1, valLate: 2, valEngage: -3 } }] },
+      { id: 11, text: "Q11. 自分の意見と対立する人が現れました。", choices: [{ text: "徹底的に論破する", stats: { valEgo: 3, valChaos: 1, valLate: -1, valEngage: 2 } }, { text: "折衷案を探す", stats: { valEgo: -3, valChaos: -1, valLate: 1, valEngage: -1 } }, { text: "面倒なので相手に合わせるフリ", stats: { valEgo: 0, valChaos: -2, valLate: 2, valEngage: -2 } }] },
+      { id: 12, text: "Q12. 手に入るならどの超能力？", choices: [{ text: "誰にも見られず行動できる「透明化」", stats: { valEgo: 1, valChaos: 3, valLate: -1, valEngage: 2 } }, { text: "未来を見通す「予知能力」", stats: { valEgo: 0, valChaos: -3, valLate: 3, valEngage: -1 } }, { text: "傷を癒やす「治癒能力」", stats: { valEgo: -3, valChaos: 0, valLate: 2, valEngage: -2 } }] },
+      { id: 13, text: "Q13. あなたの「怒り」のタイプは？", choices: [{ text: "瞬間湯沸かし器のようにすぐ怒る", stats: { valEgo: 2, valChaos: 3, valLate: -2, valEngage: 3 } }, { text: "じわじわ溜め込み、いつか爆発する", stats: { valEgo: 0, valChaos: -2, valLate: 3, valEngage: -1 } }, { text: "あまり怒らない", stats: { valEgo: -3, valChaos: 0, valLate: 1, valEngage: -2 } }] },
+      { id: 14, text: "Q14. 道端にゴミが落ちていました。", choices: [{ text: "拾って捨てる", stats: { valEgo: -3, valChaos: 0, valLate: 0, valEngage: -1 } }, { text: "見なかったことにして通り過ぎる", stats: { valEgo: 0, valChaos: -1, valLate: 1, valEngage: -1 } }, { text: "蹴り飛ばす", stats: { valEgo: 2, valChaos: 2, valLate: -1, valEngage: 2 } }] },
+      { id: 15, text: "Q15. 全財産で限定アイテムを買う？", choices: [{ text: "諦める", stats: { valEgo: -1, valChaos: -3, valLate: 2, valEngage: -2 } }, { text: "迷わず全額使って買う", stats: { valEgo: 2, valChaos: 3, valLate: -2, valEngage: 2 } }] },
+      { id: 16, text: "Q16. 無人島に1つだけ持っていくなら？", choices: [{ text: "サバイバルナイフ", stats: { valEgo: 2, valChaos: 1, valLate: -2, valEngage: 2 } }, { text: "仲の良い友人", stats: { valEgo: -3, valChaos: 0, valLate: 1, valEngage: -2 } }, { text: "サバイバル術の本", stats: { valEgo: 0, valChaos: -2, valLate: 3, valEngage: -1 } }] },
+      { id: 17, text: "Q17. スポーツの試合。一番嬉しいのは？", choices: [{ text: "自分が得点を決めた時", stats: { valEgo: 3, valChaos: 1, valLate: -1, valEngage: 2 } }, { text: "アシストで味方に決めさせた時", stats: { valEgo: -3, valChaos: 0, valLate: 1, valEngage: -1 } }, { text: "相手の戦略を完全に読んで完封した時", stats: { valEgo: 0, valChaos: -3, valLate: 2, valEngage: -2 } }] },
+      { id: 18, text: "Q18. デスゲーム。生き残る戦略は？", choices: [{ text: "他の参加者を騙して蹴落とす", stats: { valEgo: 3, valChaos: 2, valLate: -1, valEngage: 2 } }, { text: "信頼できる仲間と協力する", stats: { valEgo: -3, valChaos: 0, valLate: 2, valEngage: -1 } }, { text: "潰し合うのを安全圏で待つ", stats: { valEgo: 0, valChaos: -3, valLate: 3, valEngage: -3 } }] },
+      { id: 19, text: "Q19. 大失敗をした時、どうする？", choices: [{ text: "正直に謝罪する", stats: { valEgo: -3, valChaos: 0, valLate: 1, valEngage: -1 } }, { text: "どうにか誤魔化せないか考える", stats: { valEgo: 1, valChaos: 2, valLate: 2, valEngage: -1 } }, { text: "他人のせいにする", stats: { valEgo: 3, valChaos: 1, valLate: -1, valEngage: 2 } }] },
+      { id: 20, text: "Q20. 1%の確率で即死、99%で英雄になれる薬。飲む？", choices: [{ text: "迷わず飲む", stats: { valEgo: 2, valChaos: 3, valLate: -2, valEngage: 3 } }, { text: "リスクが高いので飲まない", stats: { valEgo: -1, valChaos: -3, valLate: 2, valEngage: -2 } }] },
+      { id: 21, text: "Q21. 圧倒的な負け戦、あなたはどうする？", choices: [{ text: "最後の一瞬まで抗い続ける", stats: { valEgo: 3, valChaos: 2, valLate: -1, valEngage: 3 } }, { text: "無駄なので、すぐに降参する", stats: { valEgo: -1, valChaos: -3, valLate: 2, valEngage: -2 } }] },
+      { id: 22, text: "Q22. 自分の手柄を横取りされました。", choices: [{ text: "激怒して抗議する", stats: { valEgo: 3, valChaos: 2, valLate: -1, valEngage: 2 } }, { text: "チーム全体のためになるならいい", stats: { valEgo: -3, valChaos: -1, valLate: 2, valEngage: -1 } }, { text: "次は絶対に横取りされないよう策を練る", stats: { valEgo: 1, valChaos: -3, valLate: 3, valEngage: -1 } }] },
+      { id: 23, text: "Q23. 仲間が致命的なミスをしました。", choices: [{ text: "責める", stats: { valEgo: 3, valChaos: 1, valLate: -1, valEngage: 2 } }, { text: "励ます", stats: { valEgo: -2, valChaos: 0, valLate: 1, valEngage: -1 } }, { text: "無言でカバーに入る", stats: { valEgo: -2, valChaos: -2, valLate: 2, valEngage: -2 } }] },
+      { id: 24, text: "Q24. 自分の命と引き換えに世界を救えるとしたら？", choices: [{ text: "迷わず犠牲になる", stats: { valEgo: -3, valChaos: 0, valLate: 0, valEngage: 3 } }, { text: "自分が生き残る道を探す", stats: { valEgo: 3, valChaos: 1, valLate: 2, valEngage: -2 } }, { text: "別の誰かを犠牲にする方法を考える", stats: { valEgo: 2, valChaos: 2, valLate: 2, valEngage: -1 } }] }
+    ];
+
+   /* ＝＝＝ 全167体チャンピオン 究極の4軸詳細パラメータ（完全版） ＝＝＝ */
+    const allChampions = [
+      // ーーー TOP レーン ーーー
+      { name: "エイトロックス", id: "Aatrox", title: "ダーキンの凶剣", role: "Top", description: "世界を滅ぼす定めのダーキンブレード。", stats: { valEgo: 7, valChaos: 6, valLate: 2, valEngage: 6 } },
+      { name: "カミール", id: "Camille", title: "鋼線の密使", role: "Top", description: "脚に刃を仕込んだ、冷徹なる諜報員。", stats: { valEgo: 6, valChaos: 3, valLate: 6, valEngage: 7 } },
+      { name: "チョ＝ガス", id: "Chogath", title: "ヴォイドの恐怖", role: "Top", description: "すべてを喰らい尽くすヴォイドの怪物。", stats: { valEgo: -3, valChaos: -5, valLate: 7, valEngage: 2 } },
+      { name: "ダリウス", id: "Darius", title: "ノクサスの手", role: "Top", description: "ノクサスの圧倒的な力を体現する将軍。", stats: { valEgo: 8, valChaos: 4, valLate: -3, valEngage: 4 } },
+      { name: "ドクター・ムンド", id: "DrMundo", title: "ゾウンの狂人", role: "Top", description: "行きたいところへ行き、やりたいようにやる狂人。", stats: { valEgo: 2, valChaos: 5, valLate: 6, valEngage: 4 } },
+      { name: "フィオラ", id: "Fiora", title: "気高き決闘者", role: "Top", description: "華麗な剣技で敵の急所を突く、誇り高き決闘者。", stats: { valEgo: 9, valChaos: 4, valLate: 8, valEngage: 1 } },
+      { name: "ガレン", id: "Garen", title: "デマーシアの力", role: "Top", description: "デマーシアの正義と勇気を象徴する騎士。", stats: { valEgo: 2, valChaos: -2, valLate: 1, valEngage: 3 } },
+      { name: "ナー", id: "Gnar", title: "ミッシング・リンク", role: "Top", description: "怒りで巨大な野獣に変身する古代のヨードル。", stats: { valEgo: -1, valChaos: 2, valLate: 3, valEngage: 6 } },
+      { name: "グウェン", id: "Gwen", title: "聖なるお針子", role: "Top", description: "巨大なハサミを振るう、命を宿した人形。", stats: { valEgo: 7, valChaos: 3, valLate: 8, valEngage: 2 } },
+      { name: "イラオイ", id: "Illaoi", title: "クラーケンの女司祭", role: "Top", description: "触手で神の試練を与える、屈強なる真理の使徒。", stats: { valEgo: 5, valChaos: -3, valLate: 2, valEngage: -4 } },
+      { name: "イレリア", id: "Irelia", title: "飛刃の舞い手", role: "Top", description: "刃の舞で敵を切り裂く、アイオニアの希望。", stats: { valEgo: 8, valChaos: 7, valLate: 2, valEngage: 6 } },
+      { name: "ジャックス", id: "Jax", title: "武器の達人", role: "Top", description: "街灯ひとつで無双する、武器の達人。", stats: { valEgo: 7, valChaos: 2, valLate: 8, valEngage: 5 } },
+      { name: "ジェイス", id: "Jayce", title: "未来への守護者", role: "Top", description: "ハンマーとキャノンを切り替える、ピルトーヴァーの守護者。", stats: { valEgo: 6, valChaos: 1, valLate: -2, valEngage: -2 } },
+      { name: "カ・サンテ", id: "KSante", title: "ナズマの誇り", role: "Top", description: "愛する故郷を守る、ナズマの誇り高き戦士。", stats: { valEgo: 0, valChaos: -2, valLate: 5, valEngage: 3 } },
+      { name: "ケイル", id: "Kayle", title: "正義の具現者", role: "Top", description: "聖なる炎で罪を浄化する、正義の執行者。", stats: { valEgo: 8, valChaos: -6, valLate: 10, valEngage: -5 } },
+      { name: "ケネン", id: "Kennen", title: "雷雨の心", role: "Top", description: "電光石火の速さで戦う、雷の忍者。", stats: { valEgo: 2, valChaos: 3, valLate: 4, valEngage: 8 } },
+      { name: "クレッド", id: "Kled", title: "暴れん坊騎士", role: "Top", description: "トカゲのスカールに跨る、狂気の狂戦士。", stats: { valEgo: 8, valChaos: 9, valLate: -4, valEngage: 9 } },
+      { name: "マルファイト", id: "Malphite", title: "巨岩の欠片", role: "Top", description: "圧倒的な防御力で敵を粉砕する、生きた岩山。", stats: { valEgo: -5, valChaos: -6, valLate: 3, valEngage: 9 } },
+      { name: "マオカイ", id: "Maokai", title: "歪みし樹人", role: "Top", description: "自然の怒りを体現する、巨大な樹人。", stats: { valEgo: -6, valChaos: -4, valLate: 4, valEngage: 6 } },
+      { name: "モルデカイザー", id: "Mordekaiser", title: "鉄の亡霊", role: "Top", description: "死の領域へ引きずり込む、鉄の暴君。", stats: { valEgo: 6, valChaos: -2, valLate: 4, valEngage: 2 } },
+      { name: "ナサス", id: "Nasus", title: "砂漠の死神", role: "Top", description: "無限に力を蓄える、シュリーマの賢き犬神。", stats: { valEgo: 5, valChaos: -8, valLate: 9, valEngage: -2 } },
+      { name: "オラフ", id: "Olaf", title: "狂戦士", role: "Top", description: "死を求めて戦場を駆け抜ける、狂戦士。", stats: { valEgo: 7, valChaos: 8, valLate: -5, valEngage: 7 } },
+      { name: "オーン", id: "Ornn", title: "山の下の炎", role: "Top", description: "究極の武具を鍛え上げる、炎と金床の半神。", stats: { valEgo: -7, valChaos: -6, valLate: 6, valEngage: 7 } },
+      { name: "パンテオン", id: "Pantheon", title: "砕かれざる槍", role: "Top", description: "決して諦めず槍を振るう、不屈の戦士。", stats: { valEgo: 5, valChaos: 4, valLate: -6, valEngage: 6 } },
+      { name: "ポッピー", id: "Poppy", title: "鉄鎚の守護者", role: "Top", description: "勇者のハンマーを携えた、揺るぎない守護者。", stats: { valEgo: -5, valChaos: -3, valLate: 2, valEngage: -5 } },
+      { name: "クイン", id: "Quinn", title: "デマーシアの翼", role: "Top", description: "相棒のヴァロールと共に空を舞う遊撃兵。", stats: { valEgo: 6, valChaos: 4, valLate: -3, valEngage: -2 } },
+      { name: "レネクトン", id: "Renekton", title: "砂漠の屠殺者", role: "Top", description: "怒りに狂い、すべてを切り刻む砂漠の解体屋。", stats: { valEgo: 6, valChaos: 2, valLate: -6, valEngage: 5 } },
+      { name: "リヴェン", id: "Riven", title: "追放者", role: "Top", description: "折れた剣で過去の罪を贖う、流浪の戦士。", stats: { valEgo: 9, valChaos: 8, valLate: 1, valEngage: 5 } },
+      { name: "ランブル", id: "Rumble", title: "メカの脅威", role: "Top", description: "手作りの炎を吹くロボットを操るヨードル。", stats: { valEgo: 4, valChaos: 5, valLate: -2, valEngage: 4 } },
+      { name: "セト", id: "Sett", title: "ザ・ボス", role: "Top", description: "拳ひとつで裏社会をのし上がったボス。", stats: { valEgo: 6, valChaos: 3, valLate: -2, valEngage: 5 } },
+      { name: "シェン", id: "Shen", title: "黄昏の瞳", role: "Top", description: "均衡を守るため、どこへでも駆けつける忍者。", stats: { valEgo: -8, valChaos: -5, valLate: 0, valEngage: 2 } },
+      { name: "シンジド", id: "Singed", title: "狂人の薬効", role: "Top", description: "毒の軌跡を撒き散らして敵を狂わせる狂人。", stats: { valEgo: 4, valChaos: 9, valLate: 4, valEngage: -3 } },
+      { name: "サイオン", id: "Sion", title: "不死身の重戦車", role: "Top", description: "死してなお戦い続ける、ノクサスの巨大な兵器。", stats: { valEgo: -3, valChaos: 2, valLate: 6, valEngage: 6 } },
+      { name: "ティーモ", id: "Teemo", title: "俊足の斥候", role: "Top", description: "毒キノコと笑顔で敵を絶望させる、悪魔のヨードル。", stats: { valEgo: 7, valChaos: -2, valLate: 5, valEngage: -7 } },
+      { name: "トランドル", id: "Trundle", title: "トロールキング", role: "Top", description: "敵の力を奪い取る、トロールの王。", stats: { valEgo: 5, valChaos: 1, valLate: 4, valEngage: 1 } },
+      { name: "トリンダメア", id: "Tryndamere", title: "蛮族の王", role: "Top", description: "怒りで死すら超越する、蛮族の王。", stats: { valEgo: 9, valChaos: 6, valLate: 5, valEngage: 3 } },
+      { name: "アーゴット", id: "Urgot", title: "ドレッドノート", role: "Top", description: "恐怖とチェーンで敵を粉砕する、重武装の処刑人。", stats: { valEgo: 4, valChaos: -2, valLate: 3, valEngage: 2 } },
+      { name: "ボリベア", id: "Volibear", title: "無慈悲なる嵐", role: "Top", description: "雷をまとい、野生の力で暴れ回る半神。", stats: { valEgo: 5, valChaos: 5, valLate: -2, valEngage: 6 } },
+      { name: "ウーコン", id: "MonkeyKing", title: "美猴王", role: "Top", description: "分身と如意棒で敵を翻弄する、美猴王。", stats: { valEgo: 4, valChaos: 4, valLate: 2, valEngage: 7 } },
+      { name: "ヨリック", id: "Yorick", title: "魂の導き手", role: "Top", description: "亡霊を従え、塔を破壊し尽くす魂の導き手。", stats: { valEgo: 7, valChaos: -5, valLate: 6, valEngage: -5 } },
+      { name: "ガングプランク", id: "Gangplank", title: "海賊の目玉", role: "Top", description: "火薬樽とみかんで戦場を支配する、海賊王。", stats: { valEgo: 8, valChaos: -1, valLate: 8, valEngage: -3 } },
+
+      // ーーー JUNGLE レーン ーーー
+      { name: "アムム", id: "Amumu", title: "めそめそミイラ", role: "Jungle", description: "永遠の友達を探して泣きながら彷徨うミイラ。", stats: { valEgo: -6, valChaos: -4, valLate: 4, valEngage: 8 } },
+      { name: "ベル＝ヴェス", id: "Belveth", title: "ヴォイドの女帝", role: "Jungle", description: "すべてを呑み込み、自らの海を創り出す女帝。", stats: { valEgo: 8, valChaos: 2, valLate: 7, valEngage: 4 } },
+      { name: "ブライアー", id: "Briar", title: "抑制不能の飢え", role: "Jungle", description: "血の飢えに突き動かされる、狂気の吸血鬼。", stats: { valEgo: 7, valChaos: 10, valLate: 1, valEngage: 8 } },
+      { name: "ダイアナ", id: "Diana", title: "嘲りの月", role: "Jungle", description: "銀月の力を刃に宿す、嘲月の狂信者。", stats: { valEgo: 6, valChaos: 4, valLate: 4, valEngage: 7 } },
+      { name: "エコー", id: "Ekko", title: "時を斬る少年", role: "Jungle", description: "時間を巻き戻す装置で完璧な瞬間を創る天才少年。", stats: { valEgo: 7, valChaos: 6, valLate: 5, valEngage: 5 } },
+      { name: "エリス", id: "Elise", title: "蜘蛛の女王", role: "Jungle", description: "美しき姿と恐ろしい蜘蛛の姿を持つ捕食者。", stats: { valEgo: 6, valChaos: 4, valLate: -7, valEngage: 4 } },
+      { name: "イブリン", id: "Evelynn", title: "苦悶の抱擁", role: "Jungle", description: "闇に潜み、獲物の苦痛をすする悪魔。", stats: { valEgo: 8, valChaos: 5, valLate: 5, valEngage: 2 } },
+      { name: "フィドルスティックス", id: "Fiddlesticks", title: "古の恐怖", role: "Jungle", description: "恐怖を糧とする、古の生きるカカシ。", stats: { valEgo: 3, valChaos: 5, valLate: 6, valEngage: 8 } },
+      { name: "グラガス", id: "Gragas", title: "飲んだくれ", role: "Jungle", description: "究極の一杯を求めて樽を投げつける呑んだくれ。", stats: { valEgo: 2, valChaos: 2, valLate: 3, valEngage: 4 } },
+      { name: "グレイブス", id: "Graves", title: "無法者", role: "Jungle", description: "巨大な散弾銃で敵を吹き飛ばす無法者。", stats: { valEgo: 8, valChaos: -2, valLate: 6, valEngage: -2 } },
+      { name: "ヘカリム", id: "Hecarim", title: "戦場の幻影", role: "Jungle", description: "死の騎馬隊を率いて戦場を蹂躙する亡霊の騎士。", stats: { valEgo: 7, valChaos: 5, valLate: 3, valEngage: 8 } },
+      { name: "アイバーン", id: "Ivern", title: "自然の父", role: "Jungle", description: "森の生き物たちを愛し、守り抜く優しき大樹。", stats: { valEgo: -9, valChaos: -6, valLate: 3, valEngage: -6 } },
+      { name: "ジャーヴァンIV", id: "JarvanIV", title: "デマーシアの模範", role: "Jungle", description: "デマーシアの未来を背負い、最前線に立つ皇子。", stats: { valEgo: 1, valChaos: 1, valLate: -3, valEngage: 8 } },
+      { name: "カーサス", id: "Karthus", title: "死を歌う者", role: "Jungle", description: "死の美しさを説き、滅びの歌を響かせる狂信者。", stats: { valEgo: 7, valChaos: -7, valLate: 9, valEngage: -4 } },
+      { name: "ケイン", id: "Kayn", title: "無情の影", role: "Jungle", description: "影の魔術とダーキンの武器を操る野心家。", stats: { valEgo: 8, valChaos: 6, valLate: 6, valEngage: 4 } },
+      { name: "カ＝ジックス", id: "Khazix", title: "ヴォイドの捕食者", role: "Jungle", description: "孤立した獲物を狩り、進化を続けるヴォイドの捕食者。", stats: { valEgo: 8, valChaos: 5, valLate: 2, valEngage: 2 } },
+      { name: "キンドレッド", id: "Kindred", title: "永遠の狩人", role: "Jungle", description: "生と死を象徴する、羊と狼の狩人。", stats: { valEgo: 7, valChaos: -2, valLate: 7, valEngage: -4 } },
+      { name: "リー・シン", id: "LeeSin", title: "盲目の修行僧", role: "Jungle", description: "アイオニアの精神を拳に宿す、盲目の修行僧。", stats: { valEgo: 7, valChaos: 8, valLate: -6, valEngage: 6 } },
+      { name: "リリア", id: "Lillia", title: "内気な夢鹿", role: "Jungle", description: "夢を集めて森を駆ける、内気な夢鹿。", stats: { valEgo: 5, valChaos: 2, valLate: 6, valEngage: 1 } },
+      { name: "マスター・イー", id: "MasterYi", title: "無極の剣客", role: "Jungle", description: "ウージュースタイルで敵を瞬殺する孤高の剣士。", stats: { valEgo: 9, valChaos: 4, valLate: 8, valEngage: 1 } },
+      { name: "ニダリー", id: "Nidalee", title: "野生の女狩人", role: "Jungle", description: "槍とクーガーの姿でジャングルを支配する女狩人。", stats: { valEgo: 8, valChaos: 6, valLate: -6, valEngage: -2 } },
+      { name: "ノクターン", id: "Nocturne", title: "永遠の悪夢", role: "Jungle", description: "対象の視界を奪い、悪夢から襲い掛かる怨霊。", stats: { valEgo: 5, valChaos: 4, valLate: -1, valEngage: 7 } },
+      { name: "ヌヌ＆ウィルンプ", id: "Nunu", title: "少年とイエティ", role: "Jungle", description: "巨大な雪玉を転がす、少年とイエティの心温まるコンビ。", stats: { valEgo: -5, valChaos: -2, valLate: -4, valEngage: 6 } },
+      { name: "ラムス", id: "Rammus", title: "アーマード・アルマジロ", role: "Jungle", description: "「オーケー」。回転して敵の攻撃を跳ね返すアーマード・アルマジロ。", stats: { valEgo: -4, valChaos: -3, valLate: -2, valEngage: 7 } },
+      { name: "レク＝サイ", id: "RekSai", title: "ヴォイドの潜伏者", role: "Jungle", description: "地中から獲物を感知し、喰い破る砂漠の恐怖。", stats: { valEgo: 5, valChaos: 3, valLate: -4, valEngage: 6 } },
+      { name: "レンガー", id: "Rengar", title: "誇り高き狩人", role: "Jungle", description: "茂みから飛びかかり、一瞬で獲物を狩る誇り高き獣。", stats: { valEgo: 9, valChaos: 5, valLate: 1, valEngage: 6 } },
+      { name: "セジュアニ", id: "Sejuani", title: "北風の怒り", role: "Jungle", description: "巨大な猪に乗り、氷の力で敵を粉砕する戦母。", stats: { valEgo: -6, valChaos: -5, valLate: 2, valEngage: 7 } },
+      { name: "シャコ", id: "Shaco", title: "悪魔の道化師", role: "Jungle", description: "分身と箱で敵を嘲笑う、狂気の道化師。", stats: { valEgo: 6, valChaos: 9, valLate: -6, valEngage: 2 } },
+      { name: "シヴァーナ", id: "Shyvana", title: "ハーフドラゴン", role: "Jungle", description: "強大なドラゴンの血を引く、デマーシアの近衛兵。", stats: { valEgo: 5, valChaos: 0, valLate: 5, valEngage: 4 } },
+      { name: "スカーナー", id: "Skarner", title: "クリスタルの先兵", role: "Jungle", description: "大地を揺るがし、敵を無理やり引きずり込むクリスタルの尖兵。", stats: { valEgo: -2, valChaos: -2, valLate: 4, valEngage: 7 } },
+      { name: "タリヤ", id: "Taliyah", title: "石を織る者", role: "Jungle", description: "大地を操り、石の波に乗って戦場を駆ける織り手。", stats: { valEgo: 3, valChaos: -4, valLate: 4, valEngage: -3 } },
+      { name: "ウディア", id: "Udyr", title: "精霊の歩み", role: "Jungle", description: "四つの精霊の型を切り替えて戦う、フレヨルドの導き手。", stats: { valEgo: 3, valChaos: 3, valLate: 3, valEngage: 4 } },
+      { name: "ヴァイ", id: "Vi", title: "ピルトーヴァーの用心棒", role: "Jungle", description: "巨大なガントレットで壁ごと敵をぶち抜く執行官。", stats: { valEgo: 4, valChaos: 3, valLate: -2, valEngage: 8 } },
+      { name: "ヴィエゴ", id: "Viego", title: "滅びの王", role: "Jungle", description: "倒した敵の体を乗っ取り、愛への執着で世界を滅ぼす滅びの王。", stats: { valEgo: 8, valChaos: 6, valLate: 5, valEngage: 3 } },
+      { name: "ワーウィック", id: "Warwick", title: "ゾウンの激怒", role: "Jungle", description: "血の匂いを嗅ぎつけ、どこまでも獲物を追うゾウンの激怒。", stats: { valEgo: 5, valChaos: 6, valLate: -3, valEngage: 5 } },
+      { name: "シン・ジャオ", id: "XinZhao", title: "デマーシアの家令", role: "Jungle", description: "恐れを知らず、槍一本で敵陣に飛び込むデマーシアの家令。", stats: { valEgo: 4, valChaos: 3, valLate: -4, valEngage: 6 } },
+      { name: "ザック", id: "Zac", title: "秘密兵器", role: "Jungle", description: "遠くからスリングショットで飛び込む、心優しきスライム兵器。", stats: { valEgo: -5, valChaos: 1, valLate: 5, valEngage: 9 } },
+
+      // ーーー MID レーン ーーー
+      { name: "アーリ", id: "Ahri", title: "九尾の狐", role: "Mid", description: "獲物を魅了し、機動力で翻弄する九尾の狐。", stats: { valEgo: 4, valChaos: 2, valLate: 2, valEngage: 3 } },
+      { name: "アカリ", id: "Akali", title: "離反の刺客", role: "Mid", description: "煙幕に隠れ、瞬時に敵を暗殺する離反した忍者。", stats: { valEgo: 8, valChaos: 7, valLate: 1, valEngage: 5 } },
+      { name: "アクシャン", id: "Akshan", title: "彷徨える番人", role: "Mid", description: "グラップリングフックで舞い、倒れた味方を蘇生する光の番人。", stats: { valEgo: 7, valChaos: 4, valLate: 0, valEngage: 2 } },
+      { name: "アニビア", id: "Anivia", title: "氷晶の不死鳥", role: "Mid", description: "吹雪と氷の壁で敵を封じ込める、フレヨルドの化身。", stats: { valEgo: 0, valChaos: -8, valLate: 7, valEngage: -8 } },
+      { name: "アニー", id: "Annie", title: "暗黒の申し子", role: "Mid", description: "炎の魔法と巨大なクマのぬいぐるみを操る少女。", stats: { valEgo: 2, valChaos: -1, valLate: 1, valEngage: 6 } },
+      { name: "オレリオン・ソル", id: "AurelionSol", title: "星を創りし者", role: "Mid", description: "星を創造し、天からの業火で全てを焼き尽くす宇宙の竜。", stats: { valEgo: 5, valChaos: -6, valLate: 10, valEngage: -3 } },
+      { name: "アジール", id: "Azir", title: "砂漠の皇帝", role: "Mid", description: "砂の兵士を指揮して戦う、シュリーマの皇帝。", stats: { valEgo: 6, valChaos: -5, valLate: 9, valEngage: -2 } },
+      { name: "カシオペア", id: "Cassiopeia", title: "毒蛇の抱擁", role: "Mid", description: "毒を吐き、見つめた者を石に変える毒蛇の抱擁。", stats: { valEgo: 6, valChaos: -4, valLate: 8, valEngage: -6 } },
+      { name: "コーキ", id: "Corki", title: "型破りな爆撃手", role: "Mid", description: "特注の飛行機からミサイルを連射する大胆な操縦士。", stats: { valEgo: 4, valChaos: -3, valLate: 6, valEngage: -5 } },
+      { name: "フィズ", id: "Fizz", title: "潮のトリックスター", role: "Mid", description: "槍に乗って攻撃を避け、巨大なサメを呼び出すトリックスター。", stats: { valEgo: 8, valChaos: 6, valLate: -2, valEngage: 5 } },
+      { name: "ガリオ", id: "Galio", title: "巨像の目覚め", role: "Mid", description: "魔法を吸収し、空から味方を救いに来る巨大な石像。", stats: { valEgo: -6, valChaos: -4, valLate: 2, valEngage: 6 } },
+      { name: "ハイマーディンガー", id: "Heimerdinger", title: "誉れ高き発明家", role: "Mid", description: "タレットを並べて絶対防衛陣地を築く、風変わりな発明家。", stats: { valEgo: 2, valChaos: -8, valLate: 4, valEngage: -9 } },
+      { name: "フウェイ", id: "Hwei", title: "苦悩の画家", role: "Mid", description: "多種多様な絵の具の魔法で戦場を描き出す、苦悩の画家。", stats: { valEgo: 3, valChaos: -7, valLate: 6, valEngage: -4 } },
+      { name: "カサディン", id: "Kassadin", title: "ヴォイドを歩む者", role: "Mid", description: "ヴォイドの力を以てヴォイドを狩る、時空を超える復讐者。", stats: { valEgo: 8, valChaos: 0, valLate: 10, valEngage: 3 } },
+      { name: "カタリナ", id: "Katarina", title: "凶刃", role: "Mid", description: "戦場を駆け巡り、瞬く間に刃の嵐を巻き起こす凶刃。", stats: { valEgo: 9, valChaos: 9, valLate: 1, valEngage: 5 } },
+      { name: "ルブラン", id: "Leblanc", title: "幻惑の奇術師", role: "Mid", description: "幻影で敵を欺き、一瞬で命を奪う奇術師。", stats: { valEgo: 8, valChaos: 6, valLate: -3, valEngage: 3 } },
+      { name: "リサンドラ", id: "Lissandra", title: "氷の魔女", role: "Mid", description: "黒き氷で対象を封印する、冷酷なる氷の魔女。", stats: { valEgo: 1, valChaos: -3, valLate: 3, valEngage: 6 } },
+      { name: "ラックス", id: "Lux", title: "光の目", role: "Mid", description: "遠距離から強烈な光の魔法を放つ、デマーシアの輝き。", stats: { valEgo: 1, valChaos: -6, valLate: 3, valEngage: -7 } },
+      { name: "マルザハール", id: "Malzahar", title: "ヴォイドの預言者", role: "Mid", description: "ヴォイドリングを従え、対象を確実に抑え込む預言者。", stats: { valEgo: 1, valChaos: -7, valLate: 5, valEngage: -6 } },
+      { name: "ナフィリ", id: "Naafiri", title: "百牙の猟犬", role: "Mid", description: "群れを率いて獲物を引き裂く、ダーキンの猟犬。", stats: { valEgo: 7, valChaos: 3, valLate: 1, valEngage: 5 } },
+      { name: "ニーコ", id: "Neeko", title: "万花繚乱のカメレオン", role: "Mid", description: "味方やミニオンに擬態し、不意打ちを食らわす好奇心旺盛なカメレオン。", stats: { valEgo: 2, valChaos: 3, valLate: 1, valEngage: 6 } },
+      { name: "オーロラ", id: "Aurora", title: "狭間を歩む魔女", role: "Mid", description: "霊界を行き来し、呪術で敵を翻弄する魔女。", stats: { valEgo: 4, valChaos: 2, valLate: 3, valEngage: 4 } },
+      { name: "キヤナ", id: "Qiyana", title: "エレメントの女帝", role: "Mid", description: "地形の力を武器に宿し、王座を狙う傲慢な女帝。", stats: { valEgo: 9, valChaos: 8, valLate: -2, valEngage: 6 } },
+      { name: "ライズ", id: "Ryze", title: "ルーン魔導士", role: "Mid", description: "強力なルーン魔法を連発する、世界を放浪する魔道士。", stats: { valEgo: 5, valChaos: -5, valLate: 8, valEngage: -3 } },
+      { name: "サイラス", id: "Sylas", title: "解き放たれし者", role: "Mid", description: "敵のアルティメットを奪い、力で反逆する鎖の魔法使い。", stats: { valEgo: 8, valChaos: 7, valLate: 5, valEngage: 6 } },
+      { name: "シンドラ", id: "Syndra", title: "闇の元首", role: "Mid", description: "闇の球体を操り、圧倒的な魔法ダメージで敵を消し去る。", stats: { valEgo: 6, valChaos: -5, valLate: 6, valEngage: -5 } },
+      { name: "スウェイン", id: "Swain", title: "ノクサス大将軍", role: "Mid", description: "悪魔の力を解放し、前線で魂を吸収し続けるノクサスの大将軍。", stats: { valEgo: 4, valChaos: -2, valLate: 5, valEngage: 3 } },
+      { name: "タロン", id: "Talon", title: "剣の影", role: "Mid", description: "壁を飛び越え、一撃離脱で敵陣を恐怖に陥れるアサシン。", stats: { valEgo: 8, valChaos: 6, valLate: -4, valEngage: 4 } },
+      { name: "ツイステッド・フェイト", id: "TwistedFate", title: "カードマスター", role: "Mid", description: "カードの魔術とテレポートで戦局を操るイカサマ師。", stats: { valEgo: 2, valChaos: -6, valLate: 4, valEngage: -1 } },
+      { name: "ベイガー", id: "Veigar", title: "小さき悪の支配者", role: "Mid", description: "スタックを溜めるほど無限に強くなる、小さな悪の支配者。", stats: { valEgo: 5, valChaos: -7, valLate: 9, valEngage: -6 } },
+      { name: "ヴェル＝コズ", id: "Velkoz", title: "ヴォイドの目", role: "Mid", description: "幾何学的なビームで敵を分解し、知識を探求するヴォイドの眼。", stats: { valEgo: 3, valChaos: -8, valLate: 6, valEngage: -7 } },
+      { name: "ヴェックス", id: "Vex", title: "憂鬱のヨードル", role: "Mid", description: "ダッシュする敵を憂鬱で叩き落とす、陰キャのヨードル。", stats: { valEgo: 4, valChaos: 2, valLate: 2, valEngage: 7 } },
+      { name: "ビクター", id: "Viktor", title: "機械化の先触れ", role: "Mid", description: "機械の体とデス・レイで進化を証明するゾウンの先駆者。", stats: { valEgo: 6, valChaos: -5, valLate: 8, valEngage: -4 } },
+      { name: "ブラッドミア", id: "Vladimir", title: "真紅の死神", role: "Mid", description: "血の魔術で体力を回復しながら、集団戦を支配する真紅の死神。", stats: { valEgo: 8, valChaos: -2, valLate: 9, valEngage: 3 } },
+      { name: "ゼラス", id: "Xerath", title: "超越の魔導士", role: "Mid", description: "超遠距離から一方的に魔法を撃ち込む、純粋な魔力の塊。", stats: { valEgo: 4, valChaos: -8, valLate: 7, valEngage: -8 } },
+      { name: "ヤスオ", id: "Yasuo", title: "赦されざる者", role: "Mid", description: "風を操り、死と隣り合わせの剣舞を舞う赦されざる者。", stats: { valEgo: 8, valChaos: 8, valLate: 2, valEngage: 7 } },
+      { name: "ヨネ", id: "Yone", title: "忘られざる者", role: "Mid", description: "霊体を分離させ、二刀流で敵を斬り伏せる忘られざる者。", stats: { valEgo: 8, valChaos: 6, valLate: 6, valEngage: 6 } },
+      { name: "ゼド", id: "Zed", title: "影の首領", role: "Mid", description: "影分身を駆使して回避不能の暗殺を完遂する、影の結社の長。", stats: { valEgo: 9, valChaos: 6, valLate: -2, valEngage: 4 } },
+      { name: "ジグス", id: "Ziggs", title: "ヘクステック爆弾魔", role: "Mid", description: "爆弾を投げまくり、タワーも敵も吹き飛ばす爆破の専門家。", stats: { valEgo: 2, valChaos: -7, valLate: 5, valEngage: -8 } },
+      { name: "ゾーイ", id: "Zoe", title: "星の化身", role: "Mid", description: "超長距離からのスリープと星の魔法で一撃必殺を狙う、星の化身。", stats: { valEgo: 6, valChaos: 4, valLate: 2, valEngage: -5 } },
+
+      // ーーー ADC レーン ーーー
+      { name: "アフェリオス", id: "Aphelios", title: "信念の武器", role: "ADC", description: "5つの武器を切り替えながら完璧な立ち回りを求める、信念の武器。", stats: { valEgo: 7, valChaos: -8, valLate: 9, valEngage: -6 } },
+      { name: "アッシュ", id: "Ashe", title: "フロストアーチャー", role: "ADC", description: "氷の矢で敵を鈍らせ、全体を見渡すフレヨルドの戦母。", stats: { valEgo: 1, valChaos: -4, valLate: 4, valEngage: -2 } },
+      { name: "ケイトリン", id: "Caitlyn", title: "ピルトーヴァーの保安官", role: "ADC", description: "最長クラスの射程と罠で、敵をじわじわと追い詰める保安官。", stats: { valEgo: 4, valChaos: -5, valLate: 6, valEngage: -7 } },
+      { name: "ドレイヴン", id: "Draven", title: "栄光の処刑人", role: "ADC", description: "斧をキャッチし続け、圧倒的な火力で敵を粉砕する処刑人。", stats: { valEgo: 10, valChaos: 5, valLate: -5, valEngage: 1 } },
+      { name: "エズリアル", id: "Ezreal", title: "放浪の探検家", role: "ADC", description: "高い機動力で攻撃を躱しつつ、魔法の矢を連発する探検家。", stats: { valEgo: 6, valChaos: 3, valLate: 1, valEngage: -4 } },
+      { name: "ジン", id: "Jhin", title: "幻想の殺戮者", role: "ADC", description: "4発の弾丸にすべてを込め、戦場を舞台に見立てる芸術の徒。", stats: { valEgo: 4, valChaos: -3, valLate: 5, valEngage: -5 } },
+      { name: "ジンクス", id: "Jinx", title: "暴走パンクガール", role: "ADC", description: "キルを取ると超加速し、すべてを破壊し尽くす暴走パンクガール。", stats: { valEgo: 7, valChaos: 4, valLate: 9, valEngage: -3 } },
+      { name: "カイ＝サ", id: "Kaisa", title: "虚空の娘", role: "ADC", description: "ヴォイドの共生兵器で進化し、敵の懐へダイブする果れなき狩人。", stats: { valEgo: 8, valChaos: 5, valLate: 7, valEngage: 4 } },
+      { name: "カリスタ", id: "Kalista", title: "復讐の槍", role: "ADC", description: "攻撃のたびに跳躍し、無数の槍で敵を引き裂く復讐の槍。", stats: { valEgo: 6, valChaos: 6, valLate: -3, valEngage: 2 } },
+      { name: "コグ＝マウ", id: "KogMaw", title: "深淵の口", role: "ADC", description: "圧倒的な射程と火力で、守られながらすべてを溶かす深淵の口。", stats: { valEgo: 6, valChaos: -6, valLate: 10, valEngage: -8 } },
+      { name: "ルシアン", id: "Lucian", title: "浄化の追撃者", role: "ADC", description: "二丁拳銃とダッシュを駆使し、アグレッシブに攻め立てる光の番人。", stats: { valEgo: 7, valChaos: 4, valLate: -2, valEngage: 2 } },
+      { name: "ミス・フォーチュン", id: "MissFortune", title: "賞金稼ぎ", role: "ADC", description: "広範囲の弾幕アルティメットで集団戦を破壊する賞金稼ぎ。", stats: { valEgo: 4, valChaos: -2, valLate: 3, valEngage: -4 } },
+      { name: "ニーラ", id: "Nilah", title: "無拘の喜び", role: "ADC", description: "鞭を振り回し、近接距離で敵陣をかき乱す喜びに満ちた戦士。", stats: { valEgo: 8, valChaos: 7, valLate: 7, valEngage: 6 } },
+      { name: "サミーラ", id: "Samira", title: "デザートローズ", role: "ADC", description: "スタイリッシュにコンボを決め、敵陣のど真ん中で銃を乱射する砂漠の薔薇。", stats: { valEgo: 9, valChaos: 9, valLate: 4, valEngage: 8 } },
+      { name: "シヴィア", id: "Sivir", title: "戦場の女王", role: "ADC", description: "ブーメランでミニオンを瞬殺し、味方全体を加速させる戦場の司令官。", stats: { valEgo: 3, valChaos: -4, valLate: 8, valEngage: -5 } },
+      { name: "スモルダー", id: "Smolder", title: "燃え盛る幼竜", role: "ADC", description: "炎のスタックを溜めるほど強力になる、可愛らしい幼竜。", stats: { valEgo: 4, valChaos: -3, valLate: 10, valEngage: -6 } },
+      { name: "トリスターナ", id: "Tristana", title: "ヨードルの大砲手", role: "ADC", description: "爆弾を設置し、ロケットジャンプで攻め入るヨードルの大砲手。", stats: { valEgo: 6, valChaos: 4, valLate: 6, valEngage: 3 } },
+      { name: "トゥイッチ", id: "Twitch", title: "黒死のネズミ", role: "ADC", description: "ステルスで背後から近づき、毒の矢をばら撒く厄介なネズミ。", stats: { valEgo: 7, valChaos: 5, valLate: 8, valEngage: 2 } },
+      { name: "ヴァルス", id: "Varus", title: "報復の矢", role: "ADC", description: "遠距離からの矢と、広範囲の束縛で敵を撃ち抜く復讐の矢。", stats: { valEgo: 5, valChaos: -2, valLate: 4, valEngage: -5 } },
+      { name: "ヴェイン", id: "Vayne", title: "ナイトハンター", role: "ADC", description: "回避と壁ドンを駆使し、どんな固い敵も狩り尽くすナイトハンター。", stats: { valEgo: 9, valChaos: 7, valLate: 9, valEngage: 1 } },
+      { name: "ザヤ", id: "Xayah", title: "反逆の刃", role: "ADC", description: "羽根を撒き散らし、一気に引き寄せて敵を縛る反逆の刃。", stats: { valEgo: 6, valChaos: 2, valLate: 6, valEngage: -5 } },
+      { name: "ゼリ", id: "Zeri", title: "ゾウンの火花", role: "ADC", description: "電光石火の速さで走り回り、弾丸をバラ撒くゾウンの火花。", stats: { valEgo: 7, valChaos: 5, valLate: 8, valEngage: 1 } },
+
+      // ーーー SUPPORT レーン ーーー
+      { name: "アリスター", id: "Alistar", title: "ミノタウロス", role: "Support", description: "圧倒的な硬さで突撃し、敵を打ち上げる屈強なミノタウロス。", stats: { valEgo: -7, valChaos: -2, valLate: 2, valEngage: 8 } },
+      { name: "バード", id: "Bard", title: "宇宙の精霊", role: "Support", description: "チャイムを集めてマップ中を旅する、気まぐれな宇宙の精霊。", stats: { valEgo: -2, valChaos: 7, valLate: 4, valEngage: 3 } },
+      { name: "ブラウム", id: "Braum", title: "フレヨルドの心", role: "Support", description: "巨大な盾で味方をあらゆる攻撃から守り抜く、フレヨルドの心。", stats: { valEgo: -9, valChaos: -4, valLate: 3, valEngage: -7 } },
+      { name: "ブリッツクランク", id: "Blitzcrank", title: "巨大な蒸気ゴーレム", role: "Support", description: "ロケットグラブで敵を強引に引き寄せる、巨大な蒸気ゴーレム。", stats: { valEgo: -1, valChaos: 4, valLate: -3, valEngage: 7 } },
+      { name: "ブランド", id: "Brand", title: "復讐の炎", role: "Support", description: "サポートでありながら、圧倒的な炎で敵全体を焼き尽くす復讐者。", stats: { valEgo: 5, valChaos: 1, valLate: 5, valEngage: -2 } },
+      { name: "ジャンナ", id: "Janna", title: "嵐の怒り", role: "Support", description: "風の魔法で敵を弾き飛ばし、味方を全力で守る嵐の怒り。", stats: { valEgo: -8, valChaos: -5, valLate: 5, valEngage: -9 } },
+      { name: "カルマ", id: "Karma", title: "目覚めし者", role: "Support", description: "シールドと強力な魔法で攻守のバランスを保つ、アイオニアの導き手。", stats: { valEgo: -3, valChaos: -1, valLate: -2, valEngage: -3 } },
+      { name: "レオナ", id: "Leona", title: "暁の光", role: "Support", description: "太陽の光を剣と盾に宿し、敵を永遠にスタンさせる暁の光。", stats: { valEgo: -6, valChaos: 1, valLate: 0, valEngage: 9 } },
+      { name: "ルル", id: "Lulu", title: "妖精の魔女", role: "Support", description: "味方を巨大化させ、敵を無力な動物に変える精霊の魔法使い。", stats: { valEgo: -7, valChaos: 1, valLate: 6, valEngage: -8 } },
+      { name: "ミリオ", id: "Milio", title: "心優しき炎", role: "Support", description: "炎の友達で味方の射程を伸ばし、癒やしを与える心優しき少年。", stats: { valEgo: -8, valChaos: -4, valLate: 7, valEngage: -8 } },
+      { name: "モルガナ", id: "Morgana", title: "堕天使", role: "Support", description: "闇の束縛と魔法無効化シールドで敵の希望を挫く堕天使。", stats: { valEgo: -4, valChaos: -3, valLate: 2, valEngage: -4 } },
+      { name: "ナミ", id: "Nami", title: "海呼びの巫女", role: "Support", description: "波を操り、味方を癒やしながら敵を打ち上げる海呼びの巫女。", stats: { valEgo: -6, valChaos: -2, valLate: 3, valEngage: -3 } },
+      { name: "ノーチラス", id: "Nautilus", title: "深海のタイタン", role: "Support", description: "巨大な錨で敵を捕らえ、絶対に逃がさない深海の巨人。", stats: { valEgo: -5, valChaos: 0, valLate: 1, valEngage: 8 } },
+      { name: "パイク", id: "Pyke", title: "ブラッドハーバーの殺戮鬼", role: "Support", description: "味方にゴールドを分け与えながら、自らキルを取りにいく血鬼。", stats: { valEgo: 7, valChaos: 8, valLate: -6, valEngage: 6 } },
+      { name: "ラカン", id: "Rakan", title: "魅惑の奏者", role: "Support", description: "華麗なステップで敵陣を魅了し、すぐさま離脱する愛の使者。", stats: { valEgo: -2, valChaos: 5, valLate: 4, valEngage: 8 } },
+      { name: "レル", id: "Rell", title: "鋼鉄の乙女", role: "Support", description: "鋼鉄の鎧を操り、敵陣のど真ん中に飛び込んで粉砕する反逆者。", stats: { valEgo: -5, valChaos: 3, valLate: 3, valEngage: 9 } },
+      { name: "レナータ・グラスク", id: "Renata", title: "ケミ男爵", role: "Support", description: "劇薬で敵同士を殺し合わせ、味方を死の淵から蘇らせるゾウンの黒幕。", stats: { valEgo: -2, valChaos: 1, valLate: 7, valEngage: -6 } },
+      { name: "セナ", id: "Senna", title: "救済者", role: "Support", description: "魂を集めて射程を伸ばし、遠距離から味方を癒やし敵を撃つ救済者。", stats: { valEgo: 3, valChaos: -3, valLate: 9, valEngage: -5 } },
+      { name: "セラフィーン", id: "Seraphine", title: "希望のメロディー", role: "Support", description: "歌声で味方を鼓舞し、広範囲の敵を魅了するポップスター。", stats: { valEgo: -4, valChaos: -4, valLate: 7, valEngage: -3 } },
+      { name: "ソナ", id: "Sona", title: "名高き弦楽奏者", role: "Support", description: "美しい旋律でオーラを張り、味方全体をサポートする弦の名手。", stats: { valEgo: -6, valChaos: -5, valLate: 8, valEngage: -4 } },
+      { name: "ソラカ", id: "Soraka", title: "星の子", role: "Support", description: "自らの体力を削ってでも味方を癒やし続ける、星の子。", stats: { valEgo: -10, valChaos: -5, valLate: 6, valEngage: -9 } },
+      { name: "タム・ケンチ", id: "TahmKench", title: "川の王", role: "Support", description: "味方を丸飲みして危険から救い出す、川の王。", stats: { valEgo: -6, valChaos: -2, valLate: 4, valEngage: -6 } },
+      { name: "タリック", id: "Taric", title: "ヴァロランの盾", role: "Support", description: "美しき宝石の力で味方を無敵にする、ヴァロランの盾。", stats: { valEgo: -8, valChaos: -4, valLate: 7, valEngage: -5 } },
+      { name: "スレッシュ", id: "Thresh", title: "地獄の看守", role: "Support", description: "ランタンで味方を救い、フックで敵の魂を刈り取る地獄の看守。", stats: { valEgo: -3, valChaos: 2, valLate: 4, valEngage: 5 } },
+      { name: "ユーミ", id: "Yuumi", title: "魔法の猫", role: "Support", description: "味方にピッタリくっついて本をめくる、魔法の猫。", stats: { valEgo: -9, valChaos: -8, valLate: 6, valEngage: -9 } },
+      { name: "ジリアン", id: "Zilean", title: "時の番人", role: "Support", description: "時間を操り、味方を加速させ死すら無かったことにする時の番人。", stats: { valEgo: -5, valChaos: -6, valLate: 8, valEngage: -6 } },
+      { name: "ザイラ", id: "Zyra", title: "茨の目覚め", role: "Support", description: "魔法の植物を咲かせ、近づく者を茨で縛り上げる茨の目覚め。", stats: { valEgo: 4, valChaos: -1, valLate: 4, valEngage: -2 } }
+    ];
+
+    /* ＝＝＝ システム状態 ＝＝＝ */
+    let currentPage = 0;
+    const QUESTIONS_PER_PAGE = 8;
+    let userAnswers = {};
+    let minigameStats = { valEgo: 0, valChaos: 0, valLate: 0, valEngage: 0 };
+
+    /* ＝＝＝ クイズ進行ロジック ＝＝＝ */
+    function startQuiz() {
+      document.getElementById("start-screen").classList.add("hidden");
+      document.getElementById("quiz-screen").classList.remove("hidden");
+      renderQuestions();
+    }
+
+    function updateProgress() {
+      const answeredCount = Object.keys(userAnswers).length;
+      document.getElementById("progress-bar").style.width = (answeredCount / questions.length) * 100 + "%";
+    }
+
+    function renderQuestions() {
+      updateProgress();
+      
+      // 最初のページでは「前のページへ」を隠す
+      document.getElementById("prev-btn").style.display = currentPage === 0 ? "none" : "block";
+
+      const container = document.getElementById("question-container");
+      container.innerHTML = "";
+      const startIndex = currentPage * QUESTIONS_PER_PAGE;
+      const endIndex = Math.min(startIndex + QUESTIONS_PER_PAGE, questions.length);
+
+      for (let i = startIndex; i < endIndex; i++) {
+        const q = questions[i];
+        const qBlock = document.createElement("div");
+        qBlock.className = "question-block";
+        const qText = document.createElement("div");
+        qText.className = "question-text";
+        qText.innerText = q.text;
+        qBlock.appendChild(qText);
+
+        q.choices.forEach((choice, index) => {
+          const btn = document.createElement("button");
+          btn.className = "choice-btn";
+          btn.innerText = choice.text;
+          if (userAnswers[q.id]?.index === index) btn.classList.add("selected");
+          else if (userAnswers[q.id]) btn.classList.add("dimmed");
+          
+          btn.onclick = () => {
+            qBlock.querySelectorAll(".choice-btn").forEach(b => { b.classList.remove("selected"); b.classList.add("dimmed"); });
+            btn.classList.remove("dimmed"); btn.classList.add("selected");
+            userAnswers[q.id] = { index: index, stats: choice.stats };
+            updateProgress();
+          };
+          qBlock.appendChild(btn);
+        });
+        container.appendChild(qBlock);
+      }
+    }
+
+    function goToPrevPage() {
+      if (currentPage > 0) {
+        currentPage--;
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+        renderQuestions();
+      }
+    }
+
+    function goToNextPage() {
+      const startIndex = currentPage * QUESTIONS_PER_PAGE;
+      const endIndex = Math.min(startIndex + QUESTIONS_PER_PAGE, questions.length);
+      for (let i = startIndex; i < endIndex; i++) {
+        if (!userAnswers[questions[i].id]) { alert("すべての質問に回答してください！"); return; }
+      }
+      currentPage++;
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+      
+      if (currentPage * QUESTIONS_PER_PAGE >= questions.length) {
+        document.getElementById("quiz-screen").classList.add("hidden");
+        document.getElementById("minigame-screen").classList.remove("hidden");
+      } else { 
+        renderQuestions(); 
+      }
+    }
+
+    /* ＝＝＝ ミニゲーム：4秒鬼畜リミットテスト ＝＝＝ */
+    const pourBtn = document.getElementById("pour-btn");
+    const liquid = document.getElementById("liquid");
+    const percentText = document.getElementById("current-percent");
+    const overflowText = document.getElementById("overflow-text");
+    const timerDisplay = document.getElementById("timer-display");
+    
+    let fillAmount = 0;   
+    let clickCount = 0;   
+    let isPouring = false;
+    let pourInterval;
+    let timeLeft = 4.00;
+    let gameTimer;
+    let isGameRunning = false;
+
+    function runMinigame() {
+      document.getElementById("start-minigame-btn").classList.add("hidden");
+      pourBtn.classList.remove("hidden");
+      pourBtn.classList.add("active");
+      
+      timeLeft = 4.00;
+      isGameRunning = true;
+      
+      gameTimer = setInterval(() => {
+        timeLeft -= 0.01;
+        if (timeLeft <= 0) {
+          timeLeft = 0;
+          timerDisplay.innerText = "0.00";
+          finishMinigame(); 
+        } else {
+          timerDisplay.innerText = timeLeft.toFixed(2);
+          if (timeLeft <= 1.50) timerDisplay.classList.add("timer-danger");
+        }
+      }, 10);
+    }
+
+    function startPouring(e) {
+      if (e) e.preventDefault(); 
+      if (!isGameRunning || fillAmount >= 125) return; 
+      isPouring = true;
+      clickCount++;
+      
+      pourInterval = setInterval(() => {
+        fillAmount += 2.01; // 鬼畜スピード (約1秒で100)
+        updateVisuals();
+        if (fillAmount >= 125) stopPouring(); 
+      }, 20); 
+    }
+
+    function stopPouring(e) {
+      if (e) e.preventDefault();
+      isPouring = false;
+      clearInterval(pourInterval);
+    }
+
+    function updateVisuals() {
+      const visualHeight = (fillAmount / 100) * 90;
+      liquid.style.height = `${Math.min(visualHeight, 100)}%`;
+      const displayPercent = Math.floor(fillAmount);
+      percentText.innerText = displayPercent;
+
+      if (displayPercent > 100) {
+        liquid.style.background = "linear-gradient(180deg, #e74c3c, #c0392b)";
+        overflowText.style.opacity = 1;
+        percentText.style.color = "#e74c3c";
+      } else {
+        liquid.style.background = "linear-gradient(180deg, #2ecc71, #27ae60)";
+        overflowText.style.opacity = 0;
+        percentText.style.color = "#c8aa6e";
+      }
+    }
+
+    pourBtn.addEventListener("mousedown", startPouring);
+    pourBtn.addEventListener("mouseup", stopPouring);
+    pourBtn.addEventListener("mouseleave", stopPouring);
+    pourBtn.addEventListener("touchstart", startPouring, {passive: false});
+    pourBtn.addEventListener("touchend", stopPouring, {passive: false});
+
+    function finishMinigame() {
+      isGameRunning = false;
+      clearInterval(gameTimer);
+      clearInterval(pourInterval);
+      pourBtn.classList.remove("active");
+      timerDisplay.classList.remove("timer-danger");
+      
+      let finalPercent = Math.floor(fillAmount);
+      
+      // ① 結果判定（超シビア版）
+      if (finalPercent >= 110) {
+        minigameStats.valEgo+=8; minigameStats.valChaos+=8; minigameStats.valEngage+=8; minigameStats.valLate-=4;
+      } else if (finalPercent >= 105) {
+        minigameStats.valEgo+=5; minigameStats.valChaos+=5; minigameStats.valEngage+=5; minigameStats.valLate-=2;
+      } else if (finalPercent >= 101) {
+        minigameStats.valEgo+=3; minigameStats.valChaos+=3; minigameStats.valEngage+=3; minigameStats.valLate-=1;
+      } else if (finalPercent >= 98) { // 神業
+        minigameStats.valEgo+=4; minigameStats.valChaos+=6; minigameStats.valEngage+=0; minigameStats.valLate+=0;
+      } else if (finalPercent >= 85) {
+        // 補正なし
+      } else { // チキン
+        minigameStats.valEgo-=4; minigameStats.valChaos-=4; minigameStats.valEngage-=4; minigameStats.valLate+=4;
+      }
+
+      // ② タップ回数判定
+      if (clickCount === 1) {
+        minigameStats.valChaos+=4; minigameStats.valEgo+=2;
+      } else if (clickCount >= 4) {
+        minigameStats.valChaos-=4; minigameStats.valLate+=4;
+      }
+
+      // 1.5秒余韻を残して結果画面へ
+      setTimeout(calculateResult, 1500);
+    }
+
+    /* ＝＝＝ 最終計算＆結果表示 ＝＝＝ */
+    function calculateResult() {
+      // 1. 回答ポイント合算
+      let raw = { valEgo: minigameStats.valEgo, valChaos: minigameStats.valChaos, valLate: minigameStats.valLate, valEngage: minigameStats.valEngage };
+      for (const k in userAnswers) {
+        const s = userAnswers[k].stats;
+        for (const a in raw) raw[a] += s[a] || 0;
+      }
+      
+      // 2. 正規化 (-10 〜 +10)
+      const mapScale = (v) => Math.max(-10, Math.min(10, Math.round((v / 40) * 10)));
+      const userPoint = { 
+        valEgo: mapScale(raw.valEgo), valChaos: mapScale(raw.valChaos), 
+        valLate: mapScale(raw.valLate), valEngage: mapScale(raw.valEngage) 
+      };
+
+      // 3. 4次元距離計算
+      let best = null, minD = 99999;
+      allChampions.forEach(c => {
+        const d = Math.sqrt(
+          Math.pow(userPoint.valEgo - c.stats.valEgo, 2) + 
+          Math.pow(userPoint.valChaos - c.stats.valChaos, 2) + 
+          Math.pow(userPoint.valLate - c.stats.valLate, 2) + 
+          Math.pow(userPoint.valEngage - c.stats.valEngage, 2)
+        );
+        if (d < minD) { minD = d; best = c; }
+      });
+
+      // 4. 画面遷移＆描画
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+      document.getElementById("minigame-screen").classList.add("hidden");
+      document.getElementById("result-screen").classList.remove("hidden");
+      
+      document.getElementById("result-champ-img").src = `https://ddragon.leagueoflegends.com/cdn/14.21.1/img/champion/${best.id}.png`;
+      document.getElementById("result-title").innerText = `「${best.title}」`;
+      document.getElementById("result-champ-name").innerText = best.name;
+      document.getElementById("result-description").innerText = best.description;
+      document.getElementById("result-role").innerText = `適性ロール: ${best.role}`;
+
+      // 5. スペクトラムゲージ描画
+      const renderSpectrum = (l, r, v, cl, cr) => {
+        const ratio = ((v + 10) / 20) * 100;
+        return `
+          <div style="margin-bottom:30px;">
+            <div style="display:flex;justify-content:space-between;font-size:0.9em;margin-bottom:8px;">
+              <span style="color:${cl};font-weight:bold;">${l}</span>
+              <span style="color:${cr};font-weight:bold;">${r}</span>
+            </div>
+            <div style="position:relative;width:100%;height:12px;background:#1e2328;border-radius:6px;border:1px solid #555;">
+              <div style="position:absolute;width:100%;height:100%;background:linear-gradient(90deg,${cl},${cr});opacity:0.3;border-radius:6px;"></div>
+              <div style="position:absolute;left:50%;width:1px;height:16px;top:-2px;background:#888;"></div>
+              <div style="position:absolute;left:${ratio}%;top:-5px;width:20px;height:20px;background:#c8aa6e;border-radius:50%;transform:translateX(-50%);box-shadow:0 0 8px #000; border:2px solid #fff;"></div>
+            </div>
+          </div>`;
+      };
+
+      document.getElementById("result-stats").innerHTML = 
+        renderSpectrum("🍀 献身・利他", "🗡️ 自己中・キャリー", userPoint.valEgo, "#27ae60", "#e74c3c") +
+        renderSpectrum("🧠 計画・マクロ", "🔥 直感・ミクロ", userPoint.valChaos, "#3498db", "#9b59b6") +
+        renderSpectrum("🏃 序盤スノーボール", "⏳ 終盤スケール", userPoint.valLate, "#f1c40f", "#8e44ad") +
+        renderSpectrum("🛡️ 守備・ピール", "⚔️ 突撃・ダイブ", userPoint.valEngage, "#1abc9c", "#d35400");
+    }
+  </script>
+</body>
+</html>
